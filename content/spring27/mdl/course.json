@@ -1,7 +1,6 @@
 {
   "title": "Machine, Data and Learning",
   "code": "CS7.301",
-  "term": "Spring 2027",
   "blurb": "A 7-day run through MDL before the semester (10 to 16 Dec): AI and propositional logic, ML basics and the bias–variance trade-off, local search and genetic algorithms, probability and utility, decision theory and MDPs, POMDPs, decision trees and Bayesian networks. Built from the 2023 and 2026 lecture decks, the 2026 assignments and the 2025 and 2026 papers with their keys.",
   "docs": [
     {

@@ -10,6 +10,18 @@ const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const CONTENT = path.join(ROOT, 'content');
 const OUT = path.join(ROOT, 'docs');
 const site = JSON.parse(fs.readFileSync(path.join(CONTENT, 'site.json'), 'utf8'));
+// Semesters are folders under content/ that hold a semester.json; each course is a folder inside one.
+// site.json "semesters" sets the order they appear in (newest first) and "current" the one in the header.
+// Course URLs stay /<course-slug>/..., so a course slug must be unique across semesters.
+const semesters = [];
+{
+  const dirs = fs.readdirSync(CONTENT, { withFileTypes: true }).filter(d => d.isDirectory() && fs.existsSync(path.join(CONTENT, d.name, 'semester.json'))).map(d => d.name);
+  const order = site.semesters || [];
+  dirs.sort((a, b) => ((order.indexOf(a) + 1) || 1e9) - ((order.indexOf(b) + 1) || 1e9) || a.localeCompare(b));
+  for (const dir of dirs) semesters.push({ slug: dir, ...JSON.parse(fs.readFileSync(path.join(CONTENT, dir, 'semester.json'), 'utf8')), courses: [] });
+}
+const currentSem = semesters.find(s => s.slug === site.current) || semesters[0];
+site.term = currentSem ? currentSem.title : '';
 
 // ---------- markdown + math ----------
 const mathErrors = [];
@@ -260,16 +272,20 @@ function extractStudy(tokens, seenIds) {
 // ---------- load content ----------
 const courses = [];
 const searchIndex = [];
-for (const dir of fs.readdirSync(CONTENT, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name).sort()) {
-  const cfgPath = path.join(CONTENT, dir, 'course.json');
+for (const sem of semesters) for (const dir of fs.readdirSync(path.join(CONTENT, sem.slug), { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name).sort()) {
+  const srcDir = path.join(CONTENT, sem.slug, dir);
+  const cfgPath = path.join(srcDir, 'course.json');
   if (!fs.existsSync(cfgPath)) continue;
-  const course = { slug: dir, ...JSON.parse(fs.readFileSync(cfgPath, 'utf8')), problems: [], formulas: [], formulaSeen: new Set() };
+  if (courses.some(c => c.slug === dir)) throw new Error(`Course slug "${dir}" is used in two semesters; rename one folder.`);
+  const course = { slug: dir, srcDir, sem, ...JSON.parse(fs.readFileSync(cfgPath, 'utf8')), problems: [], formulas: [], formulaSeen: new Set() };
+  if (!course.term) course.term = sem.title;
+  sem.courses.push(course);
   // optional hand-made tags: content/<course>/tags.json = { topics, focus, problems: { id: { t, lec, diff, pri } } }
-  const tagPath = path.join(CONTENT, dir, 'tags.json');
+  const tagPath = path.join(srcDir, 'tags.json');
   course.tagInfo = fs.existsSync(tagPath) ? JSON.parse(fs.readFileSync(tagPath, 'utf8')) : null;
   for (const doc of course.docs) {
     currentFile = `${dir}/${doc.file}`;
-    let src = fs.readFileSync(path.join(CONTENT, dir, doc.file), 'utf8').replace(/\r\n/g, '\n');
+    let src = fs.readFileSync(path.join(srcDir, doc.file), 'utf8').replace(/\r\n/g, '\n');
     const fm = src.match(/^---\n([\s\S]*?)\n---\n/);
     if (fm) {
       src = src.slice(fm[0].length);
@@ -385,8 +401,9 @@ function bellSvgInteractive() {
 }
 
 function sidebar(root, active) {
-  let h = '';
+  let h = '', lastSem = null;
   for (const c of courses) {
+    if (semesters.length > 1 && c.sem !== lastSem) { h += `<p class="nav-sem">${esc(c.sem.title)}</p>`; lastSem = c.sem; }
     h += `<div class="nav-course">
       <div class="nav-course-head">
         <span class="nav-course-kicker">${esc([c.code, c.term].filter(Boolean).join(' · '))}</span>
@@ -571,10 +588,9 @@ const distLab = () => `<section class="dist-lab" aria-label="Interactive standar
       </div>
     </section>`;
 {
-  let cards = '';
-  for (const c of courses) {
+  const courseCard = c => {
     const n = c.docs.reduce((a, d) => a + d.chapters.length, 0);
-    cards += `<article class="course-card" data-course="${c.slug}">
+    return `<article class="course-card" data-course="${c.slug}">
       <a class="course-main" href="${c.slug}/index.html">
         <div class="course-meta">${esc([c.code, c.term].filter(Boolean).join(' · '))}</div>
         <h2>${esc(c.title)}</h2>
@@ -591,21 +607,31 @@ const distLab = () => `<section class="dist-lab" aria-label="Interactive standar
         <a href="${c.slug}/formulas.html">Formulas (${c.formulas.length})</a>
       </div>
     </article>`;
-  }
-  for (const u of site.upcoming || []) {
-    cards += `<article class="course-card soon" aria-label="${esc(u.title)}, notes coming soon">
+  };
+  const soonCard = (u, sem) => `<article class="course-card soon" aria-label="${esc(u.title)}, notes coming soon">
       <div class="course-main">
-        <div class="course-meta">${esc([u.code, u.term || site.term].filter(Boolean).join(' · '))}</div>
+        <div class="course-meta">${esc([u.code, u.term || sem.title].filter(Boolean).join(' · '))}</div>
         <h2>${esc(u.title)}</h2>
         <p>${esc(u.blurb || 'Notes for this course will appear here once they are added.')}</p>
         <div class="course-foot"><span class="soon-pill">Coming soon</span></div>
       </div>
     </article>`;
+  // one folder per semester: the current one open, the others collapsed
+  let folders = '';
+  for (const sem of semesters) {
+    const up = sem.upcoming || [];
+    let cards = sem.courses.map(courseCard).join('') + up.map(u => soonCard(u, sem)).join('');
+    if (!cards) cards = `<article class="course-card soon"><div class="course-main"><div class="course-meta">${esc(sem.title)}</div><h2>No courses yet</h2><p>${esc(sem.blurb || 'Courses for this semester will appear here once their notes are added.')}</p></div></article>`;
+    const count = `${sem.courses.length} ${sem.courses.length === 1 ? 'course' : 'courses'}${up.length ? ` · ${up.length} coming soon` : ''}`;
+    folders += `<details class="sem-folder" id="sem-${sem.slug}"${sem === currentSem ? ' open' : ''}>
+      <summary><span class="sem-ico" aria-hidden="true"></span><span class="sem-name">${esc(sem.title)}</span>${sem === currentSem ? '<span class="sem-tag">Current</span>' : ''}<span class="sem-count">${count}</span></summary>
+      <div class="course-grid">${cards}</div>
+    </details>`;
   }
   const c0 = courses[0];
   const nAll = courses.reduce((a, c) => a + c.docs.reduce((b, d) => b + d.chapters.length, 0), 0);
   const pAll = courses.reduce((a, c) => a + c.problems.length, 0);
-  const nSoon = (site.upcoming || []).length;
+  const nSoon = semesters.reduce((a, sm) => a + (sm.upcoming || []).length, 0);
   const body = `<div class="home">
     <section class="hero">
       <div class="hero-copy">
@@ -624,8 +650,8 @@ const distLab = () => `<section class="dist-lab" aria-label="Interactive standar
       <div class="stat-item"><b id="st-rv">0</b><span>On the retry list</span></div>
       <div class="stat-item"><b id="st-sv">0</b><span>Bookmarked sections</span></div>
     </section>
-    <h2 class="sec-title" id="courses">Courses</h2>
-    <div class="course-grid">${cards}</div>
+    <h2 class="sec-title" id="courses">Semesters</h2>
+    <div class="sem-list">${folders}</div>
     <div id="saved-box"></div>
   </div>`;
   write('index.html', page({ root: '', title: site.title, body, cls: 'is-home' }));
@@ -651,7 +677,7 @@ for (const c of courses) {
     h += '</ol></section>';
     if (d.pdf) {
       fs.mkdirSync(path.join(OUT, c.slug, 'pdf'), { recursive: true });
-      fs.copyFileSync(path.join(CONTENT, c.slug, 'pdf', d.pdf), path.join(OUT, c.slug, 'pdf', d.pdf));
+      fs.copyFileSync(path.join(c.srcDir, 'pdf', d.pdf), path.join(OUT, c.slug, 'pdf', d.pdf));
     }
   }
   h += '</div>';

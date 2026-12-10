@@ -14,10 +14,22 @@ Live at **https://swayam-h.github.io/Study_Material/**. The site is built into `
 
 Notes are Markdown files with LaTeX math (`$...$` inline, `$$...$$` display) under `content/`.
 
-1. To edit a note, change its `.md` file in `content/<course>/`.
-2. Courses that aren't added yet are listed under `upcoming` in `content/site.json` and show as "Coming soon" cards on the home page. When you add one, delete it from that list.
-3. To add a course, create `content/<course-slug>/course.json` (copy `content/pns/course.json`) and put the Markdown files next to it. Every `# Heading` becomes its own page; `##` and `###` headings become the page outline and search entries.
-4. Rebuild and deploy:
+Courses are grouped into semester folders, which show as collapsible folders on the home page:
+
+```
+content/
+  site.json            "semesters": display order (newest first), "current": the semester in the header
+  figures/             shared figures for every course
+  monsoon26/           one folder per semester, with a semester.json ({ "title", "upcoming" })
+    aad/  dna/  osn/  pns/  science-1/
+  spring27/
+```
+
+1. To edit a note, change its `.md` file in `content/<semester>/<course>/`.
+2. Courses that aren't added yet are listed under `upcoming` in that semester's `semester.json` and show as "Coming soon" cards. When you add one, delete it from that list.
+3. To add a course, create `content/<semester>/<course-slug>/course.json` (copy `content/monsoon26/pns/course.json`) and put the Markdown files next to it. Every `# Heading` becomes its own page; `##` and `###` headings become the page outline and search entries. Course URLs stay `/<course-slug>/`, so a slug must be unique across semesters.
+4. To start a new semester, make `content/<semester>/semester.json`, add the folder name to the front of `semesters` in `site.json`, and point `current` at it.
+5. Rebuild and deploy:
 
 ```
 npm install
