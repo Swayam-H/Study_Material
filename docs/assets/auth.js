@@ -5,7 +5,7 @@
 (function () {
   var API = 'https://upffzdedgxlafffraayf.supabase.co/rest/v1/rpc/';
   var KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVwZmZ6ZGVkZ3hsYWZmZnJhYXlmIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ1NTg2NjgsImV4cCI6MjExMDEzNDY2OH0.Ef2BNAL4FzsVk2t2o7IqPMa4VL9ZxRmT6fVbel0TvJc';
-  var FIELDS = { done: 'notes:done', probs: 'notes:probs', saved: 'notes:saved', notes: 'notes:scratch' };
+  var FIELDS = { done: 'notes:done', probs: 'notes:probs', saved: 'notes:saved', notes: 'notes:scratch', hl: 'notes:hl' };
   var LS = {
     get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
     set: function (k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
@@ -39,7 +39,7 @@
   }
   function merge(server, local) {
     var out = {};
-    ['done', 'probs', 'notes'].forEach(function (f) {
+    ['done', 'probs', 'notes', 'hl'].forEach(function (f) {
       var s = server[f] || {}, l = local[f] || {}, m = {}, k;
       for (k in s) m[k] = s[k];
       for (k in l) m[k] = l[k];

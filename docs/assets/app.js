@@ -93,11 +93,11 @@
   // ---------- Export / Import Progress JSON ----------
   var expBtn = $('export-json-btn'), impBtn = $('import-json-btn'), impInput = $('import-json-input');
   if (expBtn) expBtn.addEventListener('click', function () {
-    var payload = JSON.stringify({ done: done, probs: probs, due: due, saved: saved, notes: store.get('notes:scratch', {}) }, null, 2);
+    var payload = JSON.stringify({ done: done, probs: probs, due: due, saved: saved, notes: store.get('notes:scratch', {}), hl: store.get('notes:hl', {}) }, null, 2);
     var blob = new Blob([payload], { type: 'application/json' });
     var a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'ma6101-study-backup.json';
+    a.download = 'study-backup-' + new Date().toISOString().slice(0, 10) + '.json';
     a.click();
     showToast('Exported study progress JSON');
   });
@@ -114,6 +114,7 @@
           if (d.due) { due = d.due; store.set('notes:due', due); }
           if (d.saved) { saved = d.saved; store.set('notes:saved', saved); }
           if (d.notes) { store.set('notes:scratch', d.notes); }
+          if (d.hl) { store.set('notes:hl', d.hl); }
           paint(); showToast('Restored study progress');
         } catch (e) { showToast('Invalid backup JSON file'); }
       };
@@ -591,7 +592,23 @@
   // ---------- Mobile Navigation ----------
   var side = $('side'), scrim = $('scrim'), menu = $('menu-btn');
   function setNav(open) { side.classList.toggle('open', open); scrim.hidden = !open; menu.setAttribute('aria-expanded', open); }
-  if (menu) menu.addEventListener('click', function () { setNav(!side.classList.contains('open')); });
+  var narrow = window.matchMedia ? matchMedia('(max-width: 860px)') : { matches: false };
+  function paintSideBtn() {
+    if (!menu) return;
+    var hidden = docEl.classList.contains('side-hidden');
+    if (!narrow.matches) { menu.setAttribute('aria-expanded', !hidden); menu.title = (hidden ? 'Show' : 'Hide') + ' sidebar (b)'; menu.setAttribute('aria-label', menu.title); }
+    else { menu.title = 'Open navigation'; menu.setAttribute('aria-label', 'Open navigation'); menu.setAttribute('aria-expanded', side.classList.contains('open')); }
+  }
+  function toggleSide() {
+    if (narrow.matches) { setNav(!side.classList.contains('open')); return; }
+    var hide = !docEl.classList.contains('side-hidden');
+    docEl.classList.toggle('side-hidden', hide);
+    store.setRaw('notes:side', hide ? '0' : '');
+    paintSideBtn();
+  }
+  if (narrow.addEventListener) narrow.addEventListener('change', paintSideBtn);
+  paintSideBtn();
+  if (menu) menu.addEventListener('click', toggleSide);
   if (scrim) scrim.addEventListener('click', function () { setNav(false); });
   var cur = side && side.querySelector('.current');
   if (cur) side.scrollTop = Math.max(0, cur.offsetTop - side.clientHeight / 3);
@@ -615,7 +632,12 @@
     store.set('notes:done', done); paint();
   });
   paint();
-  if (pageId) store.set('notes:last', { id: pageId, y: 0 });
+  if (pageId) {
+    store.set('notes:last', { id: pageId, y: 0 });
+    var recent = store.get('notes:recent', []).filter(function (r) { return r.id !== pageId; });
+    recent.unshift({ id: pageId, t: Date.now() });
+    store.set('notes:recent', recent.slice(0, 12));
+  }
 
   // ---------- Reading Bar, Back to Top, Outline Scroll Spy & Zen HUD Readout ----------
   var bar = $('read-bar'), toTop = $('to-top'), tick = false;
@@ -708,6 +730,18 @@
         var rb = $('resume-btn'); rb.href = id + '.html';
         rb.innerHTML = 'Continue: ' + esc(m.titles[id].length > 42 ? m.titles[id].slice(0, 40) + '…' : m.titles[id]);
       }
+      var rec = store.get('notes:recent', []).filter(function (r) { return m.titles[r.id]; }).slice(0, 8);
+      var cTitle = {}; m.courses.forEach(function (c) { cTitle[c.slug] = c.title; });
+      var ago = function (t) {
+        var mins = Math.round((Date.now() - t) / 6e4);
+        if (mins < 1) return 'just now';
+        if (mins < 60) return mins + ' min ago';
+        var hrs = Math.round(mins / 60); if (hrs < 24) return hrs + (hrs === 1 ? ' hour ago' : ' hours ago');
+        var days = Math.round(hrs / 24); return days === 1 ? 'yesterday' : days + ' days ago';
+      };
+      if (rec.length && $('recent-box')) $('recent-box').innerHTML = '<h2 class="sec-title">Recently viewed</h2><div class="saved-list">' + rec.map(function (r) {
+        return '<a href="' + esc(r.id) + '.html"><b>' + esc(m.titles[r.id]) + '</b><span>' + esc((cTitle[r.id.split('/')[0]] || '') + ' · ' + ago(r.t)) + '</span></a>';
+      }).join('') + '</div>';
       if (saved.length && $('saved-box')) $('saved-box').innerHTML = '<h2 class="sec-title">Bookmarked Sections</h2><div class="saved-list">' + saved.slice(0, 30).map(function (s) {
         return '<a href="' + esc(s.u) + '"><b>★ ' + esc(s.t.replace(/[★☆]/g, '')) + '</b><span>' + esc(s.c) + '</span></a>';
       }).join('') + '</div>';
@@ -1071,6 +1105,142 @@
     addEventListener('hashchange', function () { if (!window.NOTES_PROBLEMS) return; if (location.hash === '#random') random(); else { applyHash(); render(); } });
   }
 
+  // ---------- Highlights (select text in the notes, then Highlight or press h) ----------
+  var hlAll = store.get('notes:hl', {});
+  var hlProse = pageId ? document.querySelector('.main .prose') : null;
+  var HL_BLOCKS = 'p, li, blockquote, td, th, h2, h3, h4, .math-d, figcaption, dd, dt';
+  var hlBlocks = hlProse ? $$(HL_BLOCKS, hlProse) : [];
+  var hlBtn = null, hlPending = null;
+  function hlTexts(block) {
+    var out = [], w = document.createTreeWalker(block, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (n) { return n.parentNode.closest('.katex-mathml, .save-btn, .copy-tex-btn, .zoom-trigger-btn') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT; }
+    });
+    while (w.nextNode()) out.push(w.currentNode);
+    return out;
+  }
+  function hlPaint(bi) {
+    var block = hlBlocks[bi]; if (!block) return;
+    $$('mark.hl[data-b="' + bi + '"]', block).forEach(function (mk) { var par = mk.parentNode; while (mk.firstChild) par.insertBefore(mk.firstChild, mk); par.removeChild(mk); par.normalize(); });
+    $$('.katex.hl-math[data-b="' + bi + '"]', block).forEach(function (k) { k.classList.remove('hl-math'); k.removeAttribute('data-h'); k.removeAttribute('data-b'); });
+    (hlAll[pageId] || []).forEach(function (h, hi) {
+      if (h.b !== bi) return;
+      var acc = 0;
+      hlTexts(block).forEach(function (t) {
+        var len = t.length, a = Math.max(h.s, acc), b = Math.min(h.e, acc + len);
+        acc += len;
+        if (a >= b) return;
+        var kx = t.parentNode.closest('.katex');
+        if (kx) { kx.classList.add('hl-math'); kx.dataset.h = hi; kx.dataset.b = bi; return; }
+        var start = a - (acc - len), mid = t;
+        if (start > 0) mid = t.splitText(start);
+        if (b - a < mid.length) mid.splitText(b - a);
+        var mk = document.createElement('mark'); mk.className = 'hl'; mk.dataset.h = hi; mk.dataset.b = bi;
+        mid.parentNode.insertBefore(mk, mid); mk.appendChild(mid);
+      });
+    });
+  }
+  function hlRepaintAll() { var seen = {}; (hlAll[pageId] || []).forEach(function (h) { seen[h.b] = 1; }); $$('mark.hl, .katex.hl-math', hlProse).forEach(function (m) { if (m.dataset.b) seen[m.dataset.b] = 1; }); for (var k in seen) hlPaint(+k); }
+  function hlSave() { if ((hlAll[pageId] || []).length) store.set('notes:hl', hlAll); else { delete hlAll[pageId]; store.set('notes:hl', hlAll); } }
+  function hlFromSelection() {
+    var sel = getSelection(); if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+    var r = sel.getRangeAt(0), anc = r.commonAncestorContainer;
+    if (anc.nodeType !== 1) anc = anc.parentNode;
+    if (!hlProse || !hlProse.contains(anc)) return null;
+    var block = anc.closest(HL_BLOCKS);
+    if (!block || !hlProse.contains(block)) {
+      // selection spans several blocks: keep it inside the block where it starts
+      var sc = r.startContainer.nodeType === 1 ? r.startContainer : r.startContainer.parentNode;
+      block = sc.closest(HL_BLOCKS); if (!block || !hlProse.contains(block)) return null;
+    }
+    var bi = hlBlocks.indexOf(block); if (bi < 0) return null;
+    var acc = 0, s = null, e = null;
+    hlTexts(block).forEach(function (t) {
+      var len = t.length;
+      if (s === null) { if (t === r.startContainer) s = acc + r.startOffset; else if (r.comparePoint(t, 0) >= 0) s = acc; }
+      if (t === r.endContainer) e = acc + r.endOffset;
+      else if (r.comparePoint(t, len) <= 0) e = acc + len;
+      acc += len;
+    });
+    if (s === null || e === null || e <= s) return null;
+    var text = hlTexts(block).map(function (t) { return t.data; }).join('').slice(s, e).trim();
+    if (!text) return null;
+    return { b: bi, s: s, e: e, t: text.slice(0, 160), rect: r.getBoundingClientRect() };
+  }
+  function hlShowBtn(rect, label, fn) {
+    if (!hlBtn) {
+      hlBtn = document.createElement('button');
+      hlBtn.type = 'button'; hlBtn.className = 'hl-pop';
+      hlBtn.addEventListener('mousedown', function (ev) { ev.preventDefault(); });
+      hlBtn.addEventListener('click', function (ev) { ev.stopPropagation(); var f = hlBtn._fn; hlHideBtn(); if (f) f(); });
+      document.body.appendChild(hlBtn);
+    }
+    hlBtn.textContent = label; hlBtn._fn = fn; hlBtn.hidden = false;
+    var x = rect.left + rect.width / 2 + scrollX, y = rect.top + scrollY - 40;
+    if (rect.top < 90) y = rect.bottom + scrollY + 8;
+    hlBtn.style.left = Math.max(8, Math.min(x - hlBtn.offsetWidth / 2, scrollX + innerWidth - hlBtn.offsetWidth - 8)) + 'px';
+    hlBtn.style.top = y + 'px';
+  }
+  function hlHideBtn() { if (hlBtn) hlBtn.hidden = true; hlPending = null; }
+  function hlAdd(h) {
+    if (!h) return false;
+    var list = hlAll[pageId] = hlAll[pageId] || [];
+    list.push({ b: h.b, s: h.s, e: h.e, t: h.t, at: Date.now() });
+    hlSave(); hlPaint(h.b);
+    var sel = getSelection(); if (sel) sel.removeAllRanges();
+    showToast('Highlighted. Click it again to remove');
+    return true;
+  }
+  function hlRemove(hi) {
+    var list = hlAll[pageId] || [], h = list[hi]; if (!h) return;
+    list.splice(hi, 1); hlSave(); hlRepaintAll();
+    showToast('Highlight removed');
+  }
+  if (hlProse && hlBlocks.length) {
+    hlRepaintAll();
+    var hlCheck = function (ev) {
+      if (ev && ev.target.closest && ev.target.closest('mark.hl, .katex.hl-math') && getSelection().isCollapsed) return;
+      setTimeout(function () {
+        var h = hlFromSelection();
+        if (!h) { hlHideBtn(); return; }
+        hlPending = h;
+        hlShowBtn(h.rect, '🖍 Highlight (h)', function () { hlAdd(hlPending || h); });
+      }, 10);
+    };
+    hlProse.addEventListener('mouseup', hlCheck);
+    hlProse.addEventListener('touchend', hlCheck);
+    hlProse.addEventListener('click', function (ev) {
+      var mk = ev.target.closest('mark.hl, .katex.hl-math');
+      if (!mk || !getSelection().isCollapsed) return;
+      var hi = +mk.dataset.h;
+      hlShowBtn(mk.getBoundingClientRect(), '✕ Remove highlight', function () { hlRemove(hi); });
+    });
+    document.addEventListener('mousedown', function (ev) { if (hlBtn && !hlBtn.hidden && ev.target !== hlBtn) setTimeout(function () { if (getSelection().isCollapsed) hlHideBtn(); }, 0); });
+    addEventListener('scroll', function () { if (hlBtn && !hlBtn.hidden && getSelection().isCollapsed) hlHideBtn(); }, { passive: true });
+  }
+
+  // ---------- Keyboard shortcuts panel (?) ----------
+  var helpModal = null;
+  function toggleHelp(open) {
+    if (!helpModal) {
+      var rows = [
+        ['Anywhere', [['/', 'or Ctrl K: search'], ['?', 'this panel'], ['Esc', 'close a panel or leave Zen']]],
+        ['Reading a page', [['b', 'show or hide the sidebar'], ['n / p', 'next or previous page'], ['m', 'page scratchpad'], ['h', 'highlight the selected text'], ['z', 'Zen mode'], ['f', 'fullscreen Zen'], ['s', 'spotlight (Zen)'], ['j / k', 'step down or up (Zen)'], ['Enter', 'open the lit solution or equation (spotlight)']]],
+        ['Practice deck', [['Space', 'reveal the solution'], ['← / →', 'previous or next card'], ['1 / 2 / 3', 'Got it, Shaky, Wrong'], ['r', 'shuffle (fullscreen deck)']]]
+      ];
+      helpModal = document.createElement('div');
+      helpModal.className = 'help-modal'; helpModal.hidden = true;
+      helpModal.setAttribute('role', 'dialog'); helpModal.setAttribute('aria-label', 'Keyboard shortcuts');
+      helpModal.innerHTML = '<div class="help-card"><div class="help-head"><h2>Keyboard shortcuts</h2><button class="icon-btn" type="button" aria-label="Close">✕</button></div><div class="help-cols">' +
+        rows.map(function (g) { return '<section><h3>' + g[0] + '</h3><dl>' + g[1].map(function (r) { return '<dt>' + r[0].split(' ').map(function (k) { return k === '/' && r[0] !== '/' ? ' / ' : k === 'or' ? ' or ' : '<kbd>' + esc(k) + '</kbd>'; }).join('') + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl></section>'; }).join('') +
+        '</div><p class="hint">Highlights, bookmarks and notes are saved in this browser and, when you are signed in, to your roll number.</p></div>';
+      helpModal.addEventListener('click', function (ev) { if (ev.target === helpModal || ev.target.closest('.help-head button')) toggleHelp(false); });
+      document.body.appendChild(helpModal);
+    }
+    helpModal.hidden = typeof open === 'boolean' ? !open : !helpModal.hidden;
+  }
+  var helpLink = $('help-btn');
+  if (helpLink) helpLink.addEventListener('click', function (ev) { ev.stopPropagation(); if (pop) pop.hidden = true; toggleHelp(true); });
+
   // ---------- Search ----------
   var input = $('search-input'), box = $('search-results'), index = null, sel = -1;
   function load() {
@@ -1130,6 +1300,8 @@
   // Global Keyboard Shortcuts (Zen `z`, Native Fullscreen `f`, Spotlight `s`, Step `j`/`k`, Scratchpad `m`)
   document.addEventListener('keydown', function (ev) {
     if (ev.key === 'Escape') {
+      if (helpModal && !helpModal.hidden) { toggleHelp(false); return; }
+      if (hlBtn && !hlBtn.hidden) { hlHideBtn(); return; }
       if (zoomModal && !zoomModal.hidden) { zoomModal.hidden = true; return; }
       if (scratchDrawer && scratchDrawer.classList.contains('open')) { toggleScratch(false); return; }
       if (document.body.classList.contains('is-focus')) { setFocus(false); return; }
@@ -1140,6 +1312,9 @@
       ev.preventDefault(); if (input) { input.focus(); input.select(); } return;
     }
     if (typing || ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.key === '?') { ev.preventDefault(); toggleHelp(); return; }
+    if (ev.key === 'h' && hlProse) { var hs = hlFromSelection(); if (hs) { ev.preventDefault(); hlHideBtn(); hlAdd(hs); } else if (pageId) showToast('Select some text first, then press h'); return; }
+    if (ev.key === 'b' && menu && !document.body.classList.contains('is-focus')) { ev.preventDefault(); toggleSide(); return; }
     if (ev.key === 'z' && focusBtn) { ev.preventDefault(); setFocus(!document.body.classList.contains('is-focus')); return; }
     if (ev.key === 'f' && (document.body.classList.contains('is-focus') || focusBtn)) {
       ev.preventDefault();
