@@ -439,7 +439,7 @@ function page({ root, title, body, active, pageId = '', outline = '', cls = '' }
 <link rel="manifest" href="${root}manifest.webmanifest">
 <link rel="icon" href="${root}assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="${root}assets/icon-192.png">
-<script>try{var d=document.documentElement,t=localStorage.getItem('notes:theme'),z=localStorage.getItem('notes:size'),w=localStorage.getItem('notes:width');if(t)d.dataset.theme=t;if(z)d.style.setProperty('--read-size',z+'px');if(w)d.style.setProperty('--read-width',w);${AUTH_ON ? "if(!localStorage.getItem('sm:user'))d.classList.add('sm-locked');" : ''}}catch(e){}</script>
+<script>try{var d=document.documentElement,t=localStorage.getItem('notes:theme'),z=localStorage.getItem('notes:size'),w=localStorage.getItem('notes:width');if(t)d.dataset.theme=t;if(z)d.style.setProperty('--read-size',z+'px');if(w)d.style.setProperty('--read-width',w);if(localStorage.getItem('notes:side')==='0')d.classList.add('side-hidden');${AUTH_ON ? "if(!localStorage.getItem('sm:user'))d.classList.add('sm-locked');" : ''}}catch(e){}</script>
 ${fontsLink}
 <link rel="stylesheet" href="${root}assets/katex/katex.min.css">
 <link rel="stylesheet" href="${root}assets/style.css?v=${BUILD}">
@@ -447,7 +447,7 @@ ${fontsLink}
 <body data-root="${root}" data-page="${pageId}" class="${cls}">
 <div class="read-bar" id="read-bar"></div>
 <header class="top">
-  <button class="icon-btn menu-btn" id="menu-btn" aria-label="Open navigation" aria-expanded="false">☰</button>
+  <button class="icon-btn menu-btn" id="menu-btn" type="button" aria-label="Hide sidebar (b)" title="Hide sidebar (b)" aria-expanded="true">☰</button>
   <a class="brand" href="${root}index.html">
     <span class="brand-mark" aria-hidden="true">∑</span>
     <span class="brand-title">${esc(site.title)}</span>
@@ -490,7 +490,8 @@ ${fontsLink}
           <input type="file" id="import-json-input" accept=".json" hidden>
         </div>
         <button class="btn small wide" id="offline-btn" type="button">Save all pages for offline</button>
-        <p class="hint" id="offline-hint">Shortcuts: <kbd>/</kbd> search · <kbd>z</kbd> zen mode · <kbd>m</kbd> scratchpad · <kbd>n</kbd>/<kbd>p</kbd> next/prev</p>
+        <p class="hint" id="offline-hint"></p>
+        <button class="btn small wide" id="help-btn" type="button">Keyboard shortcuts <kbd>?</kbd></button>
       </div>
     </div>
   </div>
@@ -652,6 +653,7 @@ const distLab = () => `<section class="dist-lab" aria-label="Interactive standar
     </section>
     <h2 class="sec-title" id="courses">Semesters</h2>
     <div class="sem-list">${folders}</div>
+    <div id="recent-box"></div>
     <div id="saved-box"></div>
   </div>`;
   write('index.html', page({ root: '', title: site.title, body, cls: 'is-home' }));

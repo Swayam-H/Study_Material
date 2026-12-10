@@ -13,7 +13,7 @@ document.addEventListener('DOMContentLoaded', function () {
   var stats = [
     ['Problems solved', cnt(function (k, v) { return v === 'done'; })],
     ['DnA solved', cnt(function (k, v) { return v === 'done' && k.indexOf('dna/') === 0; })],
-    ['Marked for review', cnt(function (k, v) { return v === 'review'; })],
+    ['On the retry list', cnt(function (k, v) { return v === 'review' || v === 'shaky'; })],
     ['Pages read', Object.keys(done).filter(function (k) { return done[k]; }).length]
   ];
   var joined = prof.created_at ? new Date(prof.created_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
