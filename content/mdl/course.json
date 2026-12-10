@@ -4,9 +4,41 @@
   "term": "Spring 2027",
   "blurb": "A 7-day run through MDL before the semester (10 to 16 Dec): AI and propositional logic, ML basics and the bias–variance trade-off, local search and genetic algorithms, probability and utility, decision theory and MDPs, POMDPs, decision trees and Bayesian networks. Built from the 2023 and 2026 lecture decks, the 2026 assignments and the 2025 and 2026 papers with their keys.",
   "docs": [
-    { "slug": "start-here", "file": "start-here.md", "title": "Start here: the 7-day plan and the papers", "about": "What each day covers, what the quizzes, midsem and endsem have asked in 2025 and 2026, and how the keys award marks" },
-    { "slug": "unit1", "file": "unit1.md", "title": "Unit 1: AI, logic and an overview of ML", "about": "Agents, knowledge bases, propositional logic (truth tables, entailment, inference rules, CNF, resolution, decidability), kinds of learning, AlphaGo and MCTS, data mining and Apriori" },
-    { "slug": "unit2", "file": "unit2.md", "title": "Unit 2: generalization, overfitting and bias–variance", "about": "Train, validation and test data, under- and overfitting, the full bias–variance derivation, cross-validation including nested CV, regularization, feature engineering, voting ensembles" },
-    { "slug": "quiz1", "file": "quiz1.md", "title": "Quiz 1 papers (2025 and 2026), solved", "about": "Every question from both Quiz 1 papers, solved the way the 2026 key awards marks" }
+    {
+      "slug": "start-here",
+      "file": "start-here.md",
+      "title": "Start here: the 7-day plan and the papers",
+      "about": "What each day covers, what the quizzes, midsem and endsem have asked in 2025 and 2026, and how the keys award marks"
+    },
+    {
+      "slug": "unit1",
+      "file": "unit1.md",
+      "title": "Unit 1: AI, logic and an overview of ML",
+      "about": "Agents, knowledge bases, propositional logic (truth tables, entailment, inference rules, CNF, resolution, decidability), kinds of learning, AlphaGo and MCTS, data mining and Apriori"
+    },
+    {
+      "slug": "unit2",
+      "file": "unit2.md",
+      "title": "Unit 2: generalization, overfitting and bias–variance",
+      "about": "Train, validation and test data, under- and overfitting, the full bias–variance derivation, cross-validation including nested CV, regularization, feature engineering, voting ensembles"
+    },
+    {
+      "slug": "quiz1",
+      "file": "quiz1.md",
+      "title": "Quiz 1 papers (2025 and 2026), solved",
+      "about": "Every question from both Quiz 1 papers, solved the way the 2026 key awards marks"
+    },
+    {
+      "slug": "unit3",
+      "file": "unit3.md",
+      "title": "Unit 3: search, local search and genetic algorithms",
+      "about": "Uninformed search (BFS, UCS, DFS, IDS, bidirectional), greedy and A* with admissibility, consistency and the optimality proofs, hill climbing, simulated annealing, beam search, genetic algorithms, 8 worked problems"
+    },
+    {
+      "slug": "midsem",
+      "file": "midsem.md",
+      "title": "Midsem papers (2025 and 2026), solved",
+      "about": "Both midsems in full: logic, lift, Apriori, AlphaFold, feature selection, power transforms, the sorting bias–variance question, early stopping, nested CV counting, the house-price interaction model, one-hot encoding"
+    }
   ]
 }

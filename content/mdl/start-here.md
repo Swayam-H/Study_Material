@@ -34,7 +34,9 @@ So for Quiz 1, the things to be able to do cold are: an inference-rule proof, a 
 
 Propositional logic isn't named in the 2027 syllabus, but it was examined in 2025 and 2026 (and set as 2026 Assignment 1), so it is covered in full here.
 
-The midsem, Quiz 2 and endsem pages come with the units they test.
+**The midsems (2025 and 2026) were Units 1 and 2 only.** No search question appeared on either. They repeated Quiz 1's ideas at more length: validity and the argument's form, tautology and equivalence by truth table, lift and its symmetry, Apriori with generate-and-prune, feature selection and dimensionality reduction, and bias–variance with numbers (the sorting-program question, early stopping, choosing the best step from a train/validation table). Both papers are solved on the [midsem page](midsem.html).
+
+The Quiz 2 and endsem pages come with the units they test.
 
 ## How the 2026 key gives marks
 
